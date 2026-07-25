@@ -41,7 +41,7 @@ def test_project_metadata_declares_english_as_the_only_natural_language():
     ] == ["Natural Language :: English"]
 
 
-def test_source_uses_candidate_version_and_verified_stable_formula():
+def test_source_and_formula_use_the_verified_release_version():
     project = load_project_metadata()
     with open("Formula/supa-cc.rb", "r", encoding="utf-8") as formula_file:
         formula = formula_file.read()
@@ -49,11 +49,11 @@ def test_source_uses_candidate_version_and_verified_stable_formula():
     assert project["version"] == "0.6.0"
     assert __version__ == "0.6.0"
     assert (
-        'url "https://github.com/dgabreuu/supa.cc/archive/refs/tags/v0.5.7.tar.gz"'
+        'url "https://github.com/dgabreuu/supa.cc/archive/refs/tags/v0.6.0.tar.gz"'
         in formula
     )
     assert (
-        'sha256 "fb4ed11013c0f533a81c07a27968b3b5d8ce0c33c9ae133a6d7d950488d38acf"'
+        'sha256 "82d59f4702e74bc6636911f4dc0b8be8c9974eb5d21115cec5d47b4dfca7e939"'
         in formula
     )
 

@@ -3,8 +3,8 @@ class SupaCc < Formula
 
   desc "Local Supabase account switcher for macOS Keychain"
   homepage "https://github.com/dgabreuu/supa.cc"
-  url "https://github.com/dgabreuu/supa.cc/archive/refs/tags/v0.5.7.tar.gz"
-  sha256 "fb4ed11013c0f533a81c07a27968b3b5d8ce0c33c9ae133a6d7d950488d38acf"
+  url "https://github.com/dgabreuu/supa.cc/archive/refs/tags/v0.6.0.tar.gz"
+  sha256 "82d59f4702e74bc6636911f4dc0b8be8c9974eb5d21115cec5d47b4dfca7e939"
   license "MIT"
   head "https://github.com/dgabreuu/supa.cc.git", branch: "main"
 
