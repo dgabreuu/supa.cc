@@ -577,6 +577,25 @@ def test_changelog_records_0_6_0_account_scoped_execution():
     )
 
 
+def test_release_record_captures_verified_0_6_0_publication_channels():
+    release = Path("docs/release.md").read_text(encoding="utf-8")
+
+    for detail in (
+        "## 0.6.0 publication record (2026-07-25)",
+        "https://github.com/dgabreuu/supa.cc/releases/tag/v0.6.0",
+        "https://pypi.org/project/supa.cc/0.6.0/",
+        "adf07a9cf342a6012b82be5dd2063142c917025e",
+        "https://github.com/dgabreuu/supa.cc/actions/runs/30163055196",
+        "82d59f4702e74bc6636911f4dc0b8be8c9974eb5d21115cec5d47b4dfca7e939",
+        "0df01f9bb25123e3533039dd3d886d5e402ac968",
+        "PR #26",
+        "https://github.com/dgabreuu/supa.cc/actions/runs/30163321279",
+        "Linux/Windows `pipx` verification",
+        "Homebrew validation",
+    ):
+        assert detail in release
+
+
 def test_release_runbook_orders_pypi_verification_before_formula_and_copy_changes():
     release = Path("docs/release.md").read_text(encoding="utf-8")
     normalized = release.lower()
