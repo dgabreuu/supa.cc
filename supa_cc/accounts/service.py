@@ -484,6 +484,59 @@ class AccountService:
                 phase=failure.phase,
             )
 
+    def run_account(
+        self,
+        name: str,
+        arguments: Sequence[str],
+        stdout_sink=None,
+        stderr_sink=None,
+    ) -> CommandResult:
+        """Run a command with an explicit account without changing any session."""
+        try:
+            if not is_valid_account_name(name):
+                return CommandResult.failure(
+                    AuthFailureCode.INVALID_INPUT,
+                    "Invalid account name: use 1 to 50 characters containing only "
+                    "letters, numbers, hyphens, and underscores.",
+                    exit_code=2,
+                    operation="run",
+                    phase="validate_alias",
+                )
+            state = self.state_repository.load()
+            if name not in state.aliases:
+                return CommandResult.failure(
+                    AuthFailureCode.ACCOUNT_REQUIRED,
+                    "The account is not registered. Run 'supa.cc list' to see "
+                    "registered accounts.",
+                    operation="run",
+                    phase="resolve_account",
+                )
+            token = self.credential_store.get(name)
+            if token is None:
+                return CommandResult.failure(
+                    AuthFailureCode.CREDENTIAL_MISSING,
+                    "The credential for this account was removed. Run "
+                    "'supa.cc switch <name>' to restore it.",
+                    operation="run",
+                    phase="credential_access",
+                )
+            result = self.cli.execute_account_scoped_streaming(
+                Account(name, token),
+                arguments,
+                stdout_sink=stdout_sink or (lambda _chunk: None),
+                stderr_sink=stderr_sink or (lambda _chunk: None),
+            )
+            return replace(result, operation="run")
+        except Exception as error:
+            failure = classify_local_failure(error, operation="run")
+            return CommandResult.failure(
+                failure.code,
+                failure.message,
+                exit_code=failure.exit_code,
+                operation="run",
+                phase=failure.phase,
+            )
+
     def _load_or_reauthorize(
         self, name: str, token_provider: Optional[TokenProvider]
     ) -> tuple[Optional[Account], bool, bool, Optional[AuthResult]]:

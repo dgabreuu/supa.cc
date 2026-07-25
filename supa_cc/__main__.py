@@ -142,9 +142,17 @@ def switch(name):
         "allow_extra_args": True,
     }
 )
+@click.option(
+    "--account",
+    "account_name",
+    metavar="<name>",
+    default=None,
+    help="Run with an explicit account without changing the active account "
+    "or the native Supabase CLI session.",
+)
 @click.argument("arguments", nargs=-1, required=True, type=click.UNPROCESSED)
-def run(arguments):
-    """Run the Supabase CLI with the active account using the PAT only in the environment."""
+def run(account_name, arguments):
+    """Run the Supabase CLI using the PAT only in the environment."""
     from .accounts import AccountService
 
     stdout = click.get_text_stream("stdout")
@@ -159,11 +167,20 @@ def run(arguments):
         stderr.flush()
 
     try:
-        result = AccountService().run_active(
-            [argument for argument in arguments],
-            stdout_sink=stdout_sink,
-            stderr_sink=stderr_sink,
-        )
+        service = AccountService()
+        if account_name is None:
+            result = service.run_active(
+                [argument for argument in arguments],
+                stdout_sink=stdout_sink,
+                stderr_sink=stderr_sink,
+            )
+        else:
+            result = service.run_account(
+                account_name,
+                [argument for argument in arguments],
+                stdout_sink=stdout_sink,
+                stderr_sink=stderr_sink,
+            )
     except Exception as error:
         _exit_with_local_failure(error)
     if not result.ok:

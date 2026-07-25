@@ -79,6 +79,12 @@ Account creation and orphaned-alias reauthorization require the user to enter a 
 
 Installing the skill does not install or upgrade `supa.cc`, the official Supabase CLI, or a native credential-store service. Follow [Installation](installation.md) for those prerequisites.
 
+## Project account setup
+
+When the user explicitly asks to document Supa.cc usage for a project, the skill updates only the canonical `## Supabase CLI (Supa.cc)` section of the project's `AGENTS.md`, preserving the rest of the file byte-for-byte and its existing formatting conventions. The section declares a preferred account alias — non-secret, versioned metadata — and the exact `supa.cc run --account <alias> -- <arguments>` workflow, which never changes the active account or the machine-global Supabase CLI session.
+
+The agent resolves the alias from an explicit user answer, an existing declaration, or `supa.cc list` plus a question — never by inference. It confirms with the user before writing a concrete alias into the versioned file; without confirmation it keeps the `<alias>` placeholder. The declaration never contains a PAT or environment assignment and never authorizes a mutation by itself. The full procedure lives in the skill's `references/project-setup.md`.
+
 ## Update and uninstall
 
 To update a copied skill, ask the agent to fetch a fresh official checkout, compare `.agents/skills/supa-cc` with the installed directory, and replace only that installed skill after review. For a symlinked installation, update the trusted checkout with a fast-forward-only pull and verify discovery again.

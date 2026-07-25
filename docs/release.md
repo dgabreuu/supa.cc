@@ -1,5 +1,57 @@
 # Release record and checklist
 
+## 0.6.0 candidate checklist
+
+`v0.6.0` is the minor release for account-scoped Supabase CLI execution and its
+portable coding-agent guidance. The package and bootstrap candidate metadata use
+`0.6.0`, while the formula and its assertions remain on the verified `v0.5.7`
+URL and SHA-256 until publication provides the immutable source archive.
+
+## 1. Validate the 0.6.0 candidate
+
+Review the exact candidate diff and run the focused release tests, full CI,
+dependency audits, security scans, artifact build and inspection, installer
+syntax and dry runs, and `git diff --check`. Confirm the wheel, sdist, bootstrap
+scripts, release workflow, README, installation guide, and changelog consistently
+identify `0.6.0` without credentials, local paths, caches, or build artifacts.
+
+## 2. Confirm the 0.6.0 publication contract
+
+Preserve the stable release workflow, one inspected artifact set, protected
+`pypi` environment, OIDC Trusted Publishing with `id-token: write`, native
+credential stores, and Supabase CLI >= 2.109.1. Do not create a PyPI token.
+
+## 3. Publish the stable GitHub Release for 0.6.0
+
+After the candidate is merged and CI passes, create `v0.6.0` on the exact
+candidate commit and publish a stable, non-draft, non-prerelease GitHub Release
+using the `0.6.0` changelog entry. Do not attach local build artifacts.
+
+## 4. Publish 0.6.0 to PyPI with OIDC
+
+Allow the release workflow to build once, inspect one wheel and one sdist, and
+publish that artifact set through OIDC Trusted Publishing. Verify the public
+PyPI project page before promoting any downstream channel.
+
+## 5. Verify pipx for 0.6.0 on Linux and Windows
+
+Require the release workflow's Linux and Windows jobs to install
+`supa.cc==0.6.0` from PyPI and pass both `supa.cc --version` and
+`supa.cc version` after bounded index-propagation retries.
+
+## 6. Promote the Homebrew formula after publication
+
+Only after `v0.6.0` and PyPI are public, download the immutable GitHub source
+archive, measure its SHA-256 independently, and update the formula, Homebrew
+workflow, and formula assertions together. Run formula-scoped trust, resource,
+strict audit, install, version, Supabase compatibility, and formula test gates.
+
+## 7. Update final availability documentation
+
+Record the actual tag SHA, stable GitHub Release and PyPI URLs, workflow results,
+measured source SHA-256, Homebrew promotion commit, and final Linux, Windows, and
+Homebrew availability. Keep the changelog comparison at `v0.5.7...v0.6.0`.
+
 ## 0.5.7 publication record (2026-07-19)
 
 The GitHub Release, PyPI publication, Linux/Windows `pipx` verification, and
@@ -273,7 +325,7 @@ The CI matrix must pass on Python 3.11 and the current stable Python on Ubuntu, 
 
 ## 2. Confirm the 0.5.4 operational contract
 
-Confirm Supabase CLI >= 2.109.1, the official `supabase` profile, executable trust, CLI-owned session recovery without the PAT environment override, mutation-aware recovery, logout when removing the active account, and blocking of the plaintext fallback. CLI credential identifiers and formats remain opaque. `doctor` must remain non-live by default; only `doctor --account <name> --live` opens the token for explicit validation. The lock does not coordinate concurrent external `supabase` commands.
+Confirm Supabase CLI >= 2.109.1, the official `supabase` profile, executable trust, CLI-owned session recovery without the PAT environment override, mutation-aware recovery, logout when removing the active account, and blocking of the plaintext fallback. CLI credential identifiers and formats remain opaque. `doctor` must remain non-live by default; only `doctor --account <name> --live` opens the token for explicit validation. The lock does not coordinate concurrent external `supabase` commands. Account-scoped `run` delivers the PAT only through the child environment, pins the official profile before any `--` separator, fails closed on `login`, `logout`, forwarded `--profile`, and unrecognized global flags, and holds no mutation lock.
 
 ## 3. Configure Trusted Publishing for 0.5.4
 
@@ -417,7 +469,7 @@ For `v0.5.2`, both raw script URLs must be verified against the exact published 
 
 ## 2. Confirm the operational contract
 
-Confirm Supabase CLI >= 2.109.1, the official `supabase` profile, executable trust, CLI-owned session recovery without the PAT environment override, mutation-aware recovery, logout when removing the active account, and blocking of the plaintext fallback. CLI credential identifiers and formats remain opaque. `doctor` must remain non-live by default; only `doctor --account <name> --live` opens the token for explicit validation. The lock does not coordinate concurrent external `supabase` commands.
+Confirm Supabase CLI >= 2.109.1, the official `supabase` profile, executable trust, CLI-owned session recovery without the PAT environment override, mutation-aware recovery, logout when removing the active account, and blocking of the plaintext fallback. CLI credential identifiers and formats remain opaque. `doctor` must remain non-live by default; only `doctor --account <name> --live` opens the token for explicit validation. The lock does not coordinate concurrent external `supabase` commands. Account-scoped `run` delivers the PAT only through the child environment, pins the official profile before any `--` separator, fails closed on `login`, `logout`, forwarded `--profile`, and unrecognized global flags, and holds no mutation lock.
 
 ## 3. Configure Trusted Publishing
 

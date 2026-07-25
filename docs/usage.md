@@ -32,8 +32,9 @@ Install the [portable Supa.cc skill](agent-skill.md) to operate the CLI through 
 - “Switch Supa.cc to the work account.”
 - “Check whether Supa.cc is installed correctly.”
 - “Run `supabase projects list` with the active account.”
+- “Run `supabase projects list` with the work account.”
 
-The agent selects deterministic subcommands, checks exit status, and asks for missing account names rather than inventing them. Account creation and orphaned-alias reauthorization still require the user to enter the PAT in Supa.cc's hidden prompt. Never paste a PAT into agent chat.
+The agent selects deterministic subcommands, checks exit status, and asks for missing account names rather than inventing them. For a specific account it prefers `supa.cc run --account <name> -- <arguments>`, which does not disturb the active account or the shared CLI session. Account creation and orphaned-alias reauthorization still require the user to enter the PAT in Supa.cc's hidden prompt. Never paste a PAT into agent chat.
 
 ## Workflows
 
@@ -66,6 +67,18 @@ After `switch`, use the Supabase CLI normally. For an optional isolated executio
 supa.cc run -- projects list
 ```
 
+### Use an explicit account without switching
+
+Run a Supabase CLI command with any registered account — including several accounts in parallel — without changing the active account or the machine-global Supabase CLI session:
+
+```bash
+supa.cc run --account <name> -- projects list
+```
+
+The `--account` option belongs to Supa.cc and must appear before the `--` separator; everything after `--` is forwarded to the Supabase CLI unchanged. This account-scoped mode pins the official `supabase` profile and refuses `login`, `logout`, `--profile` forwarding, and unrecognized global flags, because those would change shared session state. The PAT of the selected account reaches the CLI only through the child environment, where it takes precedence over the persisted session. The active account, `state.json`, and the persisted Supabase CLI session remain untouched; use `supa.cc switch <name>` when you intentionally want to change them. Without `--account`, `run` keeps its legacy behavior with the active account.
+
+A project can record its preferred alias as non-secret agent guidance (for example, in its `AGENTS.md`); the portable skill explains the exact wording and confirmation rules. The alias is not a secret, but it is versioned metadata, so the agent asks before writing a concrete value.
+
 ### Diagnose
 
 ```bash
@@ -91,6 +104,7 @@ The first two commands are non-live and do not open a token or native credential
 | `supa.cc remove <name> [--yes]` | Remove an account |
 | `supa.cc reset --all [--yes]` | Intentionally clear all Supa.cc accounts, PATs, and local state |
 | `supa.cc run -- <arguments>` | Run the Supabase CLI with the active account |
+| `supa.cc run --account <name> -- <arguments>` | Run the Supabase CLI with an explicit account, without changing the active account or the native session |
 | `supa.cc doctor [--json]` | Generate a local non-live diagnostic |
 | `supa.cc doctor --installation-check [--json]` | Validate supported-environment, CLI-compatibility, and native credential-store installation dependencies without reading account state |
 | `supa.cc doctor --account <name> --live` | Authorize an authenticated diagnostic |

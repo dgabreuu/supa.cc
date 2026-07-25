@@ -542,6 +542,282 @@ def test_captured_executor_maps_value_error_without_traceback(tmp_path):
     assert token not in repr(result)
 
 
+def test_account_scoped_streaming_pins_profile_and_injects_token_only_in_child_env(
+    tmp_path,
+):
+    token = fake_pat("scoped_env")
+    binary = _binary(tmp_path)
+    config = SupabaseConfig(
+        binary_resolver=lambda _: binary,
+        base_environment={
+            "PARENT": "yes",
+            "SUPABASE_ACCESS_TOKEN": fake_pat("inherited_env"),
+            "SUPABASE_PROFILE": "staging",
+        },
+    )
+    chunks = []
+
+    with patch(
+        "supa_cc.process.subprocess.Popen",
+        return_value=_process(stdout="projects\n"),
+    ) as popen:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=token),
+            ["projects", "list"],
+            stdout_sink=chunks.append,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is True
+    assert "".join(chunks) == "projects\n"
+    assert token not in repr(result)
+    assert not any(token in argument for argument in popen.call_args.args[0])
+    _assert_verified_invocation(popen.call_args, binary)
+    assert popen.call_args.args[0][1:] == [
+        "projects",
+        "list",
+        "--profile",
+        "supabase",
+    ]
+    assert popen.call_args.kwargs["env"] == {
+        "PARENT": "yes",
+        "SUPABASE_ACCESS_TOKEN": token,
+        "SUPABASE_TELEMETRY_DISABLED": "1",
+        "DO_NOT_TRACK": "1",
+    }
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["login"],
+        ["login", "--no-browser"],
+        ["logout"],
+        ["logout", "--yes"],
+        ["--debug", "login"],
+        ["--workdir", "/tmp/project", "logout"],
+        ["--workdir=/tmp/project", "login"],
+        ["-o", "json", "login"],
+        ["-o", "json", "logout", "--yes"],
+        ["-ojson", "login"],
+        ["-o=json", "logout"],
+    ],
+)
+def test_account_scoped_streaming_rejects_session_mutating_commands(
+    tmp_path, arguments
+):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch(
+        "supa_cc.process.subprocess.Popen", return_value=_process(stdout="")
+    ) as run:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_session")),
+            arguments,
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is False
+    assert result.code is AuthFailureCode.UNSAFE_ARGUMENT
+    assert "switch" in result.message
+    assert fake_pat("scoped_session") not in result.message
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["projects", "list", "--profile", "work"],
+        ["projects", "list", "--profile=work"],
+        ["--profile", "work", "projects", "list"],
+        ["projects", "list", "--profile="],
+    ],
+)
+def test_account_scoped_streaming_rejects_profile_override(tmp_path, arguments):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch("supa_cc.process.subprocess.Popen") as run:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_profile")),
+            arguments,
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is False
+    assert result.code is AuthFailureCode.PROFILE_MISMATCH
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "arguments,expected",
+    [
+        ([], AuthFailureCode.COMMAND_EMPTY),
+        (["projects", "list", "--token", "secret"], AuthFailureCode.UNSAFE_ARGUMENT),
+        (
+            ["projects", "list", fake_pat("scoped_positional")],
+            AuthFailureCode.UNSAFE_ARGUMENT,
+        ),
+    ],
+)
+def test_account_scoped_streaming_keeps_shared_argument_guards(
+    tmp_path, arguments, expected
+):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch("supa_cc.process.subprocess.Popen") as run:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_guards")),
+            arguments,
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is False
+    assert result.code is expected
+    run.assert_not_called()
+
+
+def test_account_scoped_streaming_allows_global_flag_values_matching_blocked_names(
+    tmp_path,
+):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch(
+        "supa_cc.process.subprocess.Popen",
+        return_value=_process(stdout="ok\n"),
+    ) as popen:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_value")),
+            ["--workdir", "login", "projects", "list"],
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is True
+    assert popen.call_args.args[0][1:] == [
+        "--workdir",
+        "login",
+        "projects",
+        "list",
+        "--profile",
+        "supabase",
+    ]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["-vo", "json", "login"],
+        ["-x", "projects", "list"],
+        ["--future-flag", "value", "projects", "list"],
+        ["--future-bool", "login"],
+        ["--debug=true", "projects", "list"],
+        ["--workdir"],
+    ],
+)
+def test_account_scoped_streaming_rejects_unrecognized_global_flags(
+    tmp_path, arguments
+):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch(
+        "supa_cc.process.subprocess.Popen", return_value=_process(stdout="")
+    ) as run:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_unknown")),
+            arguments,
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is False
+    assert result.code is AuthFailureCode.UNSAFE_ARGUMENT
+    assert result.message == "Unrecognized global flags are not allowed with --account."
+    assert fake_pat("scoped_unknown") not in result.message
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "arguments,expected",
+    [
+        (
+            ["-o", "json", "projects", "list"],
+            ["-o", "json", "projects", "list"],
+        ),
+        (
+            ["-ojson", "projects", "list"],
+            ["-ojson", "projects", "list"],
+        ),
+        (
+            ["-o=json", "projects", "list"],
+            ["-o=json", "projects", "list"],
+        ),
+        (
+            ["--debug", "projects", "list"],
+            ["--debug", "projects", "list"],
+        ),
+        (
+            ["--workdir=login", "projects", "list"],
+            ["--workdir=login", "projects", "list"],
+        ),
+        (["LOGIN"], ["LOGIN"]),
+    ],
+)
+def test_account_scoped_streaming_allows_recognized_global_flags(
+    tmp_path, arguments, expected
+):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch(
+        "supa_cc.process.subprocess.Popen",
+        return_value=_process(stdout="ok\n"),
+    ) as popen:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_allowed")),
+            arguments,
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is True
+    assert popen.call_args.args[0][1:] == [*expected, "--profile", "supabase"]
+
+
+@pytest.mark.parametrize(
+    "arguments,expected",
+    [
+        (
+            ["projects", "list", "--"],
+            ["projects", "list", "--profile", "supabase", "--"],
+        ),
+        (
+            ["--", "login"],
+            ["--profile", "supabase", "--", "login"],
+        ),
+    ],
+)
+def test_account_scoped_streaming_pins_profile_before_separator(
+    tmp_path, arguments, expected
+):
+    config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
+
+    with patch(
+        "supa_cc.process.subprocess.Popen",
+        return_value=_process(stdout="ok\n"),
+    ) as popen:
+        result = config.execute_account_scoped_streaming(
+            Account(name="work", token=fake_pat("scoped_separator")),
+            arguments,
+            stdout_sink=lambda _chunk: None,
+            stderr_sink=lambda _chunk: None,
+        )
+
+    assert result.ok is True
+    assert popen.call_args.args[0][1:] == expected
+
+
 def test_streaming_terminates_child_before_propagating_keyboard_interrupt(tmp_path):
     config = SupabaseConfig(binary_resolver=lambda _: _binary(tmp_path))
     stdout_read, stdout_write = os.pipe()

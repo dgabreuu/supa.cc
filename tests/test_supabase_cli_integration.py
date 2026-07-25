@@ -143,6 +143,123 @@ def _set_fake_control(path, **values):
     path.write_text(json.dumps(values), encoding="utf-8")
 
 
+def test_account_scoped_run_uses_selected_account_without_changing_sessions(
+    tmp_path, monkeypatch
+):
+    manager, _, state_path, _, _ = _integration_manager(tmp_path, monkeypatch)
+    work_token = fake_pat("scoped-work")
+    personal_token = fake_pat("scoped-personal")
+    manager.add("work", work_token)
+    manager.add("personal", personal_token)
+    assert manager.set_active("personal").ok
+    supa_state_path = tmp_path / "config" / "state.json"
+    supa_state_before = supa_state_path.read_bytes()
+    session_before = _fake_state(state_path)["session_fingerprint"]
+    events_before = len(_fake_state(state_path)["events"])
+
+    chunks = []
+    result = manager.run_account(
+        "work", ["projects", "list"], stdout_sink=chunks.append
+    )
+
+    work_fingerprint = hashlib.sha256(work_token.encode()).hexdigest()
+    assert result.ok
+    assert f"fingerprint={work_fingerprint}\n" in "".join(chunks)
+    state = _fake_state(state_path)
+    assert state["session_fingerprint"] == session_before
+    assert len(state["events"]) == events_before + 1
+    assert state["events"][-1] == {
+        "argv": ["projects", "list"],
+        "has_access_token": True,
+    }
+    assert all(work_token not in event["argv"] for event in state["events"])
+    assert supa_state_path.read_bytes() == supa_state_before
+    assert manager.get_active_name() == "personal"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["login"],
+        ["login", "--no-browser"],
+        ["logout", "--yes"],
+        ["-o", "json", "login"],
+        ["-o", "json", "logout", "--yes"],
+        ["--future-flag", "value", "login"],
+        ["projects", "list", "--profile", "work"],
+        ["projects", "list", "--profile=work"],
+    ],
+)
+def test_account_scoped_run_never_executes_session_or_profile_changes(
+    tmp_path, monkeypatch, arguments
+):
+    manager, _, state_path, _, _ = _integration_manager(tmp_path, monkeypatch)
+    work_token = fake_pat("scoped-guard")
+    manager.add("work", work_token)
+    assert manager.set_active("work").ok
+    state_before = _fake_state(state_path)
+
+    result = manager.run_account("work", arguments)
+
+    assert not result.ok
+    assert result.code in {
+        AuthFailureCode.UNSAFE_ARGUMENT,
+        AuthFailureCode.PROFILE_MISMATCH,
+    }
+    assert _fake_state(state_path) == state_before
+
+
+def test_account_scoped_runs_concurrently_use_their_own_tokens(
+    tmp_path, monkeypatch
+):
+    manager, _, _, _, _ = _integration_manager(tmp_path, monkeypatch)
+    work_token = fake_pat("parallel-work")
+    personal_token = fake_pat("parallel-personal")
+    manager.add("work", work_token)
+    manager.add("personal", personal_token)
+    outputs = {"work": [], "personal": []}
+    results = {}
+    barrier = threading.Barrier(2)
+
+    def run(name):
+        barrier.wait(timeout=10)
+        results[name] = manager.run_account(
+            name, ["projects", "list"], stdout_sink=outputs[name].append
+        )
+
+    threads = [threading.Thread(target=run, args=(name,)) for name in outputs]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert not any(thread.is_alive() for thread in threads)
+    for name, token in (("work", work_token), ("personal", personal_token)):
+        assert results[name].ok
+        fingerprint = hashlib.sha256(token.encode()).hexdigest()
+        assert f"fingerprint={fingerprint}\n" in "".join(outputs[name])
+
+
+def test_account_scoped_run_does_not_wait_for_the_mutation_lock(
+    tmp_path, monkeypatch
+):
+    from supa_cc.file_lock import locked_file
+
+    manager, _, _, _, _ = _integration_manager(tmp_path, monkeypatch)
+    work_token = fake_pat("lock-free")
+    manager.add("work", work_token)
+    operation_lock = tmp_path / "config" / ".operation.lock"
+
+    with locked_file(operation_lock):
+        chunks = []
+        result = manager.run_account(
+            "work", ["projects", "list"], stdout_sink=chunks.append
+        )
+
+    assert result.ok
+    assert manager.get_active_name() is None
+
+
 def test_native_sync_first_selection_switch_and_direct_command(tmp_path, monkeypatch):
     manager, config, state_path, _, _ = _integration_manager(tmp_path, monkeypatch)
     work_token = fake_pat("native-work")
