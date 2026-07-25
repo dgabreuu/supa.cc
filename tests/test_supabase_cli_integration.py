@@ -50,6 +50,12 @@ from pathlib import Path
 
 state_path = Path(os.environ['FAKE_SUPABASE_STATE'])
 control_path = Path(os.environ['FAKE_SUPABASE_CONTROL'])
+
+def save_state(state):
+    temporary = state_path.with_name('.' + state_path.name + '.' + str(os.getpid()))
+    temporary.write_text(json.dumps(state))
+    os.replace(temporary, state_path)
+
 raw_args = sys.argv[1:]
 if raw_args == ['--version']:
     print('2.109.1')
@@ -75,7 +81,7 @@ state['last_profile'] = profile
 
 if args == ['login']:
     if not token or control.get('fail_login_fingerprint') == fingerprint:
-        state_path.write_text(json.dumps(state))
+        save_state(state)
         sys.exit(1)
     state['session_fingerprint'] = fingerprint
     if control.get('force_plaintext_fallback'):
@@ -98,19 +104,19 @@ elif args == ['projects', 'list']:
         or state.get('legacy_session_fingerprint')
     )
     if not effective:
-        state_path.write_text(json.dumps(state))
+        save_state(state)
         sys.stderr.write('access token not provided\\n')
         sys.exit(1)
     if not token and control.get('fail_verify_fingerprint') == effective:
-        state_path.write_text(json.dumps(state))
+        save_state(state)
         sys.stderr.write('HTTP 401 Unauthorized\\n')
         sys.exit(1)
     sys.stdout.write('fingerprint=' + effective + '\\n')
 else:
-    state_path.write_text(json.dumps(state))
+    save_state(state)
     sys.exit(2)
 
-state_path.write_text(json.dumps(state))
+save_state(state)
 """,
     )
     return executable, state_path, control_path
