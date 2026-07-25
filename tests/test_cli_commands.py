@@ -429,6 +429,124 @@ class TestCLICommands:
         assert "401 Unauthorized [REDACTED]" not in result.stderr
         assert "The token was rejected" in result.stderr
 
+    def test_run_with_account_routes_to_scoped_executor(self):
+        runner = click_runner()
+        command_result = CommandResult.success(stdout="scoped stdout\n")
+        with patch("supa_cc.accounts.AccountService") as manager_class:
+            manager = MagicMock()
+
+            def stream(_name, _arguments, stdout_sink, stderr_sink):
+                stdout_sink("scoped stdout\n")
+                return command_result
+
+            manager.run_account.side_effect = stream
+            manager_class.return_value = manager
+
+            result = runner.invoke(
+                main,
+                ["run", "--account", "work", "--", "projects", "list"],
+            )
+
+        assert result.exit_code == 0
+        assert result.stdout == "scoped stdout\n"
+        manager.run_account.assert_called_once()
+        assert manager.run_account.call_args.args == (
+            "work",
+            ["projects", "list"],
+        )
+        assert callable(manager.run_account.call_args.kwargs["stdout_sink"])
+        assert callable(manager.run_account.call_args.kwargs["stderr_sink"])
+        manager.run_active.assert_not_called()
+
+    def test_run_account_option_is_consumed_before_the_separator(self):
+        runner = click_runner()
+        with patch("supa_cc.accounts.AccountService") as manager_class:
+            manager = MagicMock()
+            manager.run_account.return_value = CommandResult.success()
+            manager_class.return_value = manager
+
+            result = runner.invoke(
+                main, ["run", "projects", "list", "--account", "work"]
+            )
+
+        assert result.exit_code == 0
+        manager.run_account.assert_called_once()
+        assert manager.run_account.call_args.args == (
+            "work",
+            ["projects", "list"],
+        )
+        manager.run_active.assert_not_called()
+
+    def test_run_forwards_account_option_after_separator_to_legacy_path(self):
+        runner = click_runner()
+        with patch("supa_cc.accounts.AccountService") as manager_class:
+            manager = MagicMock()
+            manager.run_active.return_value = CommandResult.success()
+            manager_class.return_value = manager
+
+            result = runner.invoke(
+                main,
+                ["run", "--", "--account", "work", "projects", "list"],
+            )
+
+        assert result.exit_code == 0
+        manager.run_active.assert_called_once()
+        assert manager.run_active.call_args.args == (
+            ["--account", "work", "projects", "list"],
+        )
+        manager.run_account.assert_not_called()
+
+    def test_run_with_account_propagates_failure_exit_and_message(self):
+        runner = click_runner()
+        command_result = CommandResult.failure(
+            AuthFailureCode.ACCOUNT_REQUIRED,
+            "The account is not registered. Run 'supa.cc list' to see "
+            "registered accounts.",
+        )
+        with patch("supa_cc.accounts.AccountService") as manager_class:
+            manager = MagicMock()
+            manager.run_account.return_value = command_result
+            manager_class.return_value = manager
+            result = runner.invoke(
+                main,
+                ["run", "--account", "ghost", "--", "projects", "list"],
+            )
+
+        assert result.exit_code == 1
+        assert "supa.cc list" in result.stderr
+
+    def test_run_with_account_requires_option_value(self):
+        result = CliRunner().invoke(main, ["run", "--account"])
+
+        assert result.exit_code == 2
+        assert "--account" in result.output
+
+    def test_run_with_account_requires_command(self):
+        result = CliRunner().invoke(main, ["run", "--account", "work"])
+
+        assert result.exit_code != 0
+        assert "Missing argument" in result.output
+
+    def test_run_classifies_service_construction_failure(self):
+        runner = click_runner()
+        with patch(
+            "supa_cc.accounts.AccountService",
+            side_effect=RuntimeError("store broken"),
+        ):
+            legacy = runner.invoke(main, ["run", "--", "projects", "list"])
+        with patch(
+            "supa_cc.accounts.AccountService",
+            side_effect=RuntimeError("store broken"),
+        ):
+            scoped = runner.invoke(
+                main, ["run", "--account", "work", "--", "projects", "list"]
+            )
+
+        for result in (legacy, scoped):
+            assert result.exit_code == 1
+            assert "RuntimeError" in result.output
+            assert "store broken" not in result.output
+
     def test_remove_prompts_for_confirmation(self):
         runner = CliRunner()
         with patch("supa_cc.accounts.AccountService") as mock_manager_class:

@@ -7,7 +7,7 @@ import pytest
 from helpers import FakeCredentialStore, fake_pat
 from supa_cc.accounts.service import AccountService
 from supa_cc.accounts.state import AccountState, StateRepository, StateTransition
-from supa_cc.auth import AuthFailureCode, AuthResult
+from supa_cc.auth import AuthFailureCode, AuthResult, CommandResult
 from supa_cc.models import Account
 from supa_cc.session import MutationState
 
@@ -524,6 +524,123 @@ def test_run_active_returns_credential_missing_without_executing_cli(tmp_path):
 
     assert result.code is AuthFailureCode.CREDENTIAL_MISSING
     cli.execute_authenticated_streaming.assert_not_called()
+
+
+def test_run_account_executes_scoped_without_touching_state_or_session(tmp_path):
+    credentials = FakeCredentialStore()
+    token = fake_pat("run-account")
+    credentials.tokens["work"] = token
+    cli = Mock()
+    cli.execute_account_scoped_streaming.return_value = CommandResult.success(
+        stdout="projects\n"
+    )
+    session = Mock()
+    service = _service(
+        tmp_path,
+        state=AccountState(
+            aliases=("personal", "work"), confirmed_active="personal"
+        ),
+        credentials=credentials,
+        cli=cli,
+        session=session,
+    )
+    state_before = (tmp_path / "state.json").read_bytes()
+
+    result = service.run_account("work", ["projects", "list"])
+
+    assert result.ok
+    assert result.operation == "run"
+    cli.execute_account_scoped_streaming.assert_called_once_with(
+        Account("work", token),
+        ["projects", "list"],
+        stdout_sink=ANY,
+        stderr_sink=ANY,
+    )
+    cli.execute_authenticated_streaming.assert_not_called()
+    session.assert_not_called()
+    assert (tmp_path / "state.json").read_bytes() == state_before
+    assert service.get_active_name() == "personal"
+
+
+def test_run_account_rejects_unknown_alias_before_touching_credentials(tmp_path):
+    credentials = FakeCredentialStore()
+    cli = Mock()
+    service = _service(
+        tmp_path,
+        state=AccountState(aliases=("work",), confirmed_active="work"),
+        credentials=credentials,
+        cli=cli,
+    )
+
+    result = service.run_account("ghost", ["projects", "list"])
+
+    assert result.ok is False
+    assert result.code is AuthFailureCode.ACCOUNT_REQUIRED
+    assert result.operation == "run"
+    assert result.phase == "resolve_account"
+    assert "supa.cc list" in result.message
+    assert credentials.operations == []
+    cli.execute_account_scoped_streaming.assert_not_called()
+
+
+@pytest.mark.parametrize("name", ["bad name!", "work/personal", fake_pat("alias")])
+def test_run_account_rejects_invalid_alias_before_any_access(tmp_path, name):
+    credentials = FakeCredentialStore()
+    cli = Mock()
+    service = _service(tmp_path, credentials=credentials, cli=cli)
+
+    result = service.run_account(name, ["projects", "list"])
+
+    assert result.ok is False
+    assert result.code is AuthFailureCode.INVALID_INPUT
+    assert result.exit_code == 2
+    assert credentials.operations == []
+    cli.execute_account_scoped_streaming.assert_not_called()
+
+
+def test_run_account_reports_removed_credential_without_prompting(tmp_path):
+    cli = Mock()
+    service = _service(
+        tmp_path,
+        state=AccountState(
+            aliases=("personal", "work"), confirmed_active="personal"
+        ),
+        credentials=FakeCredentialStore(),
+        cli=cli,
+    )
+
+    result = service.run_account("work", ["projects", "list"])
+
+    assert result.ok is False
+    assert result.code is AuthFailureCode.CREDENTIAL_MISSING
+    assert result.operation == "run"
+    assert result.phase == "credential_access"
+    assert "supa.cc switch" in result.message
+    cli.execute_account_scoped_streaming.assert_not_called()
+
+
+def test_run_account_proceeds_with_pending_transition(tmp_path):
+    credentials = FakeCredentialStore()
+    credentials.tokens["work"] = fake_pat("run-pending")
+    cli = Mock()
+    cli.execute_account_scoped_streaming.return_value = CommandResult.success()
+    service = _service(
+        tmp_path,
+        state=AccountState(
+            aliases=("personal", "work"),
+            confirmed_active="personal",
+            pending_transition=StateTransition(
+                "switch", "personal", "work", "logged_in"
+            ),
+        ),
+        credentials=credentials,
+        cli=cli,
+    )
+
+    result = service.run_account("work", ["projects", "list"])
+
+    assert result.ok
+    cli.execute_account_scoped_streaming.assert_called_once()
 
 
 def test_legacy_active_alias_with_deleted_pat_can_be_reauthorized(tmp_path):

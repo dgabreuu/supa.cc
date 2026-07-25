@@ -15,6 +15,10 @@ Supa.cc separates user intent, secrets, and the external CLI session.
 
 A switch validates the selected PAT, records `prepared`, logs out the public CLI profile, logs in with the PAT only in the child environment, verifies the persisted session without the PAT, and only then commits the active alias. Each completed phase is persisted atomically. A retry completes the target transition or restores the previous confirmed session; an unverified session is never represented as active.
 
+## Ephemeral account-scoped execution
+
+`run --account <name>` is the read-only counterpart of activation. It resolves the alias in the state document, reads the credential directly from the native store, and executes the CLI with the PAT only in the child environment, an appended `--profile supabase`, and a fail-closed guard that rejects `login`, `logout`, `--profile` forwarding, and any global flag it cannot classify. It writes nothing: no state mutation, no pending transition, no native session synchronization, and no mutation lock. `run` without `--account` keeps the legacy permissive executor bound to the active account.
+
 ## Boundaries
 
 Infrastructure exceptions are normalized at their boundary. Public results contain an operation, phase, code, recoverability classification, and sanitized message. Credential values, native error details, raw subprocess output, and private paths cannot cross those boundaries.

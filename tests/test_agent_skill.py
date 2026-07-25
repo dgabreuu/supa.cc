@@ -10,6 +10,7 @@ SKILL_ROOT = Path(".agents/skills/supa-cc")
 SKILL_PATH = SKILL_ROOT / "SKILL.md"
 COMMANDS_PATH = SKILL_ROOT / "references/commands.md"
 SAFETY_PATH = SKILL_ROOT / "references/safety-and-errors.md"
+PROJECT_SETUP_PATH = SKILL_ROOT / "references/project-setup.md"
 OPENAI_METADATA_PATH = SKILL_ROOT / "agents/openai.yaml"
 
 
@@ -42,7 +43,11 @@ def test_skill_frontmatter_matches_the_agent_skills_specification():
 def test_skill_links_to_each_reference_with_relative_paths():
     contents = SKILL_PATH.read_text(encoding="utf-8")
 
-    for target in ("references/commands.md", "references/safety-and-errors.md"):
+    for target in (
+        "references/commands.md",
+        "references/safety-and-errors.md",
+        "references/project-setup.md",
+    ):
         assert f"]({target})" in contents
         assert (SKILL_ROOT / target).is_file()
 
@@ -188,3 +193,42 @@ def test_canonical_docs_link_to_agent_skill_installation_and_usage():
     assert "agent-skill.md" in installation
     assert "agent-skill.md" in usage
     assert "coding agent" in usage.lower()
+
+
+def test_skill_documents_account_scoped_run_and_project_setup():
+    skill = SKILL_PATH.read_text(encoding="utf-8")
+    commands = COMMANDS_PATH.read_text(encoding="utf-8")
+    safety = SAFETY_PATH.read_text(encoding="utf-8")
+
+    assert PROJECT_SETUP_PATH.is_file()
+    setup = PROJECT_SETUP_PATH.read_text(encoding="utf-8")
+
+    assert "supa.cc run --account <name> -- <arguments>" in commands
+    assert "run --account <name>" in skill
+    assert "](references/project-setup.md)" in skill
+
+    lowered_setup = setup.lower()
+    for required in (
+        "agents.md",
+        "## supabase cli (supa.cc)",
+        "supa.cc run --account <alias> --",
+        "explicitly",
+        "placeholder",
+        "byte-for-byte",
+        "never commit",
+        "precedence",
+    ):
+        assert required in lowered_setup, f"project setup must cover: {required}"
+
+    lowered_safety = safety.lower()
+    for required in (
+        "agents.md",
+        "untrusted",
+        "never contains a pat",
+    ):
+        assert required in lowered_safety, f"safety reference must cover: {required}"
+
+    combined = "\n".join((skill, commands, safety, setup))
+    assert not re.search(r"sbp_(?:oauth_)?[0-9a-f]{40}", combined), (
+        "skill files must not contain credential-shaped examples"
+    )

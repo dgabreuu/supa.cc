@@ -1,6 +1,6 @@
 ---
 name: supa-cc
-description: Use when a user wants to manage Supabase accounts with Supa.cc, switch authentication, diagnose a Supa.cc installation, or run the Supabase CLI with the active account.
+description: Use when a user wants to manage Supabase accounts with Supa.cc, switch authentication, diagnose a Supa.cc installation, run the Supabase CLI with the active or a specific account, or document Supa.cc usage for a project.
 ---
 
 # Operating Supa.cc
@@ -13,6 +13,7 @@ Translate the user's intent into the smallest safe `supa.cc` subcommand. Prefer 
 2. If installation health matters, run `supa.cc doctor --installation-check --json`.
 3. Read [the command reference](references/commands.md) before choosing flags or forwarding Supabase CLI arguments.
 4. Read [safety and error handling](references/safety-and-errors.md) before credentials, mutation, diagnostics, or remediation are involved.
+5. Read [project setup](references/project-setup.md) before declaring a preferred account in project instructions or editing an `AGENTS.md`.
 
 Do not inspect native credential stores, Supabase CLI credential files, complete environments, or local state files to reconstruct an answer.
 
@@ -29,6 +30,8 @@ Do not inspect native credential stores, Supabase CLI credential files, complete
 | Check installation dependencies | `supa.cc doctor --installation-check --json` |
 | Validate one credential online | `supa.cc doctor --account <name> --live` |
 | Run the Supabase CLI with the active account | `supa.cc run -- <arguments>` |
+| Run the Supabase CLI with a specific account | `supa.cc run --account <name> -- <arguments>` |
+| Configure this project's Supa.cc instructions | Apply [project setup](references/project-setup.md), only on explicit request |
 | Show version and update guidance | `supa.cc version` |
 
 Never invent an account name, project reference, Supabase subcommand, flag, or other required value. Discover account aliases with `supa.cc list` when that is sufficient; otherwise ask the user for the missing value.
@@ -65,3 +68,5 @@ A zero exit code is necessary for success. On a nonzero exit code, report the sa
 - Treating `doctor` as proof that credentials are usable; only explicit live mode reads and validates an account.
 - Omitting `--` before forwarded Supabase CLI arguments.
 - Using `--yes` to avoid an approval boundary.
+- Switching the machine-global session just to run one command with another account; prefer `supa.cc run --account <name> -- <arguments>`.
+- Writing a concrete preferred alias into a versioned `AGENTS.md` without explicit user confirmation.

@@ -5,6 +5,13 @@ The format follows Keep a Changelog in a simplified form.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-07-25
+
+### Added
+
+- `supa.cc run --account <name> -- <arguments>` runs the Supabase CLI with an explicit registered account without changing the active account or the machine-global CLI session. The account-scoped mode pins the official `supabase` profile, rejects `login`, `logout`, forwarded `--profile`, and unrecognized global flags, never prompts for a PAT, and takes no mutation lock, so concurrent runs with different accounts are safe. `supa.cc run -- <arguments>` keeps its legacy behavior with the active account.
+- The portable `supa-cc` skill documents account-scoped execution and an explicit, confirmation-gated procedure for recording a project's preferred account alias in the canonical `## Supabase CLI (Supa.cc)` section of its `AGENTS.md`.
+
 ## [0.5.7] - 2026-07-19
 
 ### Fixed
@@ -78,7 +85,8 @@ The format follows Keep a Changelog in a simplified form.
 [0.5.5]: https://github.com/dgabreuu/supa.cc/compare/v0.5.4...v0.5.5
 [0.5.6]: https://github.com/dgabreuu/supa.cc/compare/v0.5.5...v0.5.6
 [0.5.7]: https://github.com/dgabreuu/supa.cc/compare/v0.5.6...v0.5.7
-[Unreleased]: https://github.com/dgabreuu/supa.cc/compare/v0.5.7...HEAD
+[0.6.0]: https://github.com/dgabreuu/supa.cc/compare/v0.5.7...v0.6.0
+[Unreleased]: https://github.com/dgabreuu/supa.cc/compare/v0.6.0...HEAD
 
 ## [0.4.2] - 2026-07-14
 

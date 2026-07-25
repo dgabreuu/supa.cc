@@ -264,6 +264,36 @@ def test_canonical_documents_own_technical_and_diagnostic_contracts():
         assert command in usage, f"usage guide must own command: {command}"
 
 
+def test_canonical_documents_own_account_scoped_run_contract():
+    security = Path("docs/security.md").read_text(encoding="utf-8").lower()
+    troubleshooting = Path("docs/troubleshooting.md").read_text(encoding="utf-8").lower()
+    usage = Path("docs/usage.md").read_text(encoding="utf-8").lower()
+    architecture = Path("docs/architecture.md").read_text(encoding="utf-8").lower()
+
+    scoped_form = "supa.cc run --account <name> --"
+    assert scoped_form in usage, "usage guide must own the account-scoped run form"
+    assert scoped_form in security or "run --account <name>" in security
+    assert "--profile supabase" in security
+    assert "precedence" in security
+    assert "login" in security and "logout" in security
+    assert "leakage boundary" in security
+    assert "machine-global" in security
+    assert "ephemeral" in architecture and "--profile supabase" in architecture
+    assert "legacy" in usage and "legacy" in architecture
+    for detail in (
+        "account_required",
+        "credential_missing",
+        "invalid_input",
+        "unsafe_argument",
+        "profile_mismatch",
+        "token_format_invalid",
+        "`--` separator",
+    ):
+        assert detail in troubleshooting, (
+            f"troubleshooting guide must own account-scoped remediation: {detail}"
+        )
+
+
 def test_installation_check_documents_operational_directory_writability():
     documents = (*CANONICAL_DOCS, Path(".agents/skills/supa-cc/references/commands.md"))
 
@@ -315,9 +345,9 @@ def test_readme_stable_installation_uses_platform_bootstrap_commands():
     readme = _section(Path("README.md").read_text(encoding="utf-8"), "Installation")
 
     expected = {
-        "macOS": "curl -fsSL https://raw.githubusercontent.com/dgabreuu/supa.cc/v0.5.7/install.sh | bash",
-        "Linux": "curl -fsSL https://raw.githubusercontent.com/dgabreuu/supa.cc/v0.5.7/install.sh | bash",
-        "Windows": "irm https://raw.githubusercontent.com/dgabreuu/supa.cc/v0.5.7/install.ps1 | iex",
+        "macOS": "curl -fsSL https://raw.githubusercontent.com/dgabreuu/supa.cc/v0.6.0/install.sh | bash",
+        "Linux": "curl -fsSL https://raw.githubusercontent.com/dgabreuu/supa.cc/v0.6.0/install.sh | bash",
+        "Windows": "irm https://raw.githubusercontent.com/dgabreuu/supa.cc/v0.6.0/install.ps1 | iex",
     }
     for platform, command in expected.items():
         stable = _stable_content(_section(readme, platform))

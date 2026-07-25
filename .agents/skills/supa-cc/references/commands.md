@@ -40,6 +40,18 @@ supa.cc run -- projects list
 
 The child process receives the PAT only through `SUPABASE_ACCESS_TOKEN` in its controlled environment; it never belongs in argv. Apply the normal approval policy for the forwarded command. Listing projects is read-only; database pushes, function deployments, project mutations, and destructive database commands require the corresponding explicit authorization.
 
+## Account-scoped execution
+
+Use `supa.cc run --account <name> -- <arguments>` to run with an explicit registered account without changing the active account or the machine-global Supabase CLI session. The `--account` option belongs to Supa.cc and must appear before the `--` separator; everything after `--` is forwarded unchanged.
+
+This mode pins the official `supabase` profile and rejects `login`, `logout`, forwarded `--profile`, and unrecognized global flags, because those would change shared session state. It never prompts for a PAT: an alias whose credential was removed must be restored once through `supa.cc switch <name>`. Use `supa.cc switch <name>` when an intentional session change is required, and drop `--account` only when the legacy permissive behavior with the active account is acceptable.
+
+```bash
+supa.cc run --account work -- projects list
+```
+
+Prefer this form for project work, parallel agents, and any command targeting an account that is not currently active.
+
 ## Interactive TUI
 
 Running bare `supa.cc` opens the TUI. Use it only when the user specifically asks for the interactive interface or when direct subcommands cannot express the requested workflow. Coding agents should otherwise use the deterministic commands above.

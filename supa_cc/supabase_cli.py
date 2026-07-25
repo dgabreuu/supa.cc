@@ -66,6 +66,35 @@ AUTH_VALIDATION_TIMEOUT_SECONDS = 30
 MINIMUM_VERSION = (2, 109, 1)
 MINIMUM_VERSION_TEXT = ".".join(str(part) for part in MINIMUM_VERSION)
 _SENSITIVE_ARGUMENTS = ("--token", "--access-token")
+_SCOPED_BLOCKED_COMMANDS = frozenset({"login", "logout"})
+_SCOPED_GLOBAL_VALUE_FLAGS = frozenset({
+    "--workdir",
+    "--output",
+    "--output-format",
+    "--log-level",
+    "--completions",
+    "--dns-resolver",
+    "--agent",
+    "--network-id",
+})
+_SCOPED_GLOBAL_SHORT_VALUE_FLAGS = frozenset({"-o"})
+_SCOPED_GLOBAL_BOOLEAN_FLAGS = frozenset({
+    "--debug",
+    "--experimental",
+    "--yes",
+    "--create-ticket",
+    "-h",
+    "--help",
+    "-v",
+    "--version",
+})
+_SCOPED_UNKNOWN_FLAG_MESSAGE = (
+    "Unrecognized global flags are not allowed with --account."
+)
+_SCOPED_SESSION_COMMAND_MESSAGE = (
+    "This command changes the machine-global Supabase CLI session. "
+    "Use 'supa.cc switch <name>' to change the active account."
+)
 _VERSION_LINE = re.compile(r"^(?:supabase\s+version\s+)?(\d+)\.(\d+)\.(\d+)$", re.IGNORECASE)
 _UNAUTHORIZED = re.compile(r"(?<!\d)401(?!\d)|\bunauthorized\b", re.IGNORECASE)
 _KEYCHAIN_CONTEXT_MARKERS = (
@@ -269,6 +298,61 @@ def _contains_sensitive_argument(arguments: Sequence[str]) -> bool:
         if any(lowered == option or lowered.startswith(f"{option}=") for option in _SENSITIVE_ARGUMENTS):
             return True
     return False
+
+
+def _contains_profile_override(arguments: Sequence[str]) -> bool:
+    for argument in arguments:
+        lowered = argument.lower()
+        if lowered == "--profile" or lowered.startswith("--profile="):
+            return True
+    return False
+
+
+def _scoped_invocation(arguments: Sequence[str]) -> tuple[Optional[str], Optional[str]]:
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "--":
+            return None, None
+        if not argument.startswith("-") or argument == "-":
+            return argument, None
+        name, separator, _value = argument.partition("=")
+        if name in _SCOPED_GLOBAL_VALUE_FLAGS:
+            if separator:
+                index += 1
+            elif index + 1 < len(arguments):
+                index += 2
+            else:
+                return None, argument
+            continue
+        if argument in _SCOPED_GLOBAL_BOOLEAN_FLAGS:
+            index += 1
+            continue
+        shorthand = next(
+            (
+                flag
+                for flag in _SCOPED_GLOBAL_SHORT_VALUE_FLAGS
+                if argument.startswith(flag) and not argument.startswith("--")
+            ),
+            None,
+        )
+        if shorthand is not None:
+            if argument == shorthand:
+                if index + 1 >= len(arguments):
+                    return None, argument
+                index += 2
+            else:
+                index += 1
+            continue
+        return None, argument
+    return None, None
+
+
+def _pinned_scoped_arguments(arguments: Sequence[str]) -> list[str]:
+    if "--" in arguments:
+        index = arguments.index("--")
+        return [*arguments[:index], "--profile", "supabase", *arguments[index:]]
+    return [*arguments, "--profile", "supabase"]
 
 
 class SupabaseCLI:
@@ -522,6 +606,38 @@ class SupabaseCLI:
     def execute_authenticated_streaming(self, account: Account, arguments: Sequence[str], stdout_sink: OutputSink,
                                         stderr_sink: OutputSink, sample_limit: int = STREAM_SAMPLE_LIMIT) -> CommandResult:
         return self._execute_authenticated_engine(account, arguments, stdout_sink, stderr_sink, sample_limit, None)
+
+    def execute_account_scoped_streaming(self, account: Account, arguments: Sequence[str], stdout_sink: OutputSink,
+                                         stderr_sink: OutputSink, sample_limit: int = STREAM_SAMPLE_LIMIT) -> CommandResult:
+        argv, env, failure = self._prepare_account_scoped_invocation(account, arguments)
+        if failure is not None:
+            return failure
+        return self._run(argv, env, stdout_sink, stderr_sink, sample_limit, None)
+
+    def _prepare_account_scoped_invocation(self, account, arguments):
+        command_arguments = [str(argument) for argument in arguments]
+        if not command_arguments:
+            return None, None, CommandResult.failure(
+                AuthFailureCode.COMMAND_EMPTY,
+                "Provide a Supabase CLI command to run.",
+            )
+        subcommand, unknown_flag = _scoped_invocation(command_arguments)
+        if _contains_profile_override(command_arguments):
+            return None, None, CommandResult.failure(
+                AuthFailureCode.PROFILE_MISMATCH,
+                _MESSAGES[AuthFailureCode.PROFILE_MISMATCH],
+            )
+        if unknown_flag is not None:
+            return None, None, CommandResult.failure(
+                AuthFailureCode.UNSAFE_ARGUMENT, _SCOPED_UNKNOWN_FLAG_MESSAGE
+            )
+        if subcommand in _SCOPED_BLOCKED_COMMANDS:
+            return None, None, CommandResult.failure(
+                AuthFailureCode.UNSAFE_ARGUMENT, _SCOPED_SESSION_COMMAND_MESSAGE
+            )
+        return self._prepare_authenticated_invocation(
+            account, _pinned_scoped_arguments(command_arguments)
+        )
 
     def _execute_authenticated_engine(self, account, arguments, stdout_sink, stderr_sink, sample_limit, timeout_seconds):
         argv, env, failure = self._prepare_authenticated_invocation(account, arguments)

@@ -133,3 +133,16 @@ Failure categories identify the phase that needs remediation:
 If the TUI reports `Unexpected local failure`, run `supa.cc doctor`, record the output of `supa.cc version`, then try the same selection with `supa.cc switch <name>`. A successful CLI switch suggests that the TUI path needs investigation; a CLI failure points to the shared account service or runtime environment. Report only the sanitized failure message and diagnostic fields. Never share a complete environment, credential-store dump, state file, PAT, or other secret.
 
 Corrupt or conflicting local state is reported as `state_invalid`; it is never silently repaired. Preserve the files for diagnosis. `sync_pending` is a normal `doctor` consistency diagnostic for a token-free pending transition in `state.json`; it is outside installation-check scope. Rerun the appropriate mutating Supa.cc account command, such as `switch` or `remove`, to trigger idempotent recovery. Never edit the state document or native credentials manually. The lock does not coordinate external `supabase` commands, so avoid running them at the same time as an activation.
+
+## Account-scoped runs
+
+`supa.cc run --account <name> -- <arguments>` fails safely before executing anything when:
+
+- The alias is not registered (`account_required`): run `supa.cc list` and use an exact registered name; a project-declared alias is only a hint and is never created automatically.
+- The alias lost its credential (`credential_missing`): run `supa.cc switch <name>` once and provide a replacement PAT in the hidden prompt; account-scoped runs never prompt.
+- The alias itself is invalid (`invalid_input`, exit 2): names accept only 1 to 50 ASCII letters, numbers, underscores, or hyphens.
+- The forwarded command is `login` or `logout`, or carries `--profile` (`unsafe_argument` or `profile_mismatch`): account-scoped mode never changes the shared Supabase CLI session and always pins the official `supabase` profile. Use `supa.cc switch <name>` to intentionally change the session, or drop `--account` to keep the legacy permissive behavior of `run`.
+- The forwarded command carries an unrecognized global flag (`unsafe_argument`): account-scoped mode fails closed on global flags it cannot classify, so a Supabase CLI upgrade cannot silently widen the accepted surface. Upgrade Supa.cc if a documented Supabase CLI flag is rejected.
+- The forwarded arguments carry a token, or the stored credential fails structural validation (`unsafe_argument` or `token_format_invalid`): the PAT belongs only in Supa.cc's hidden prompt and never in CLI arguments. Replace an invalid stored credential once through `supa.cc switch <name>`.
+
+Remember that `--account` belongs to Supa.cc and must appear before the `--` separator; after `--`, every argument is forwarded to the Supabase CLI unchanged.
