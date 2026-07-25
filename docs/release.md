@@ -1,11 +1,29 @@
 # Release record and checklist
 
+## 0.6.0 publication record (2026-07-25)
+
+The stable GitHub Release, PyPI publication, Linux/Windows `pipx` verification,
+and Homebrew promotion for `v0.6.0` completed successfully. The formula was
+promoted only after the immutable source archive checksum was measured and the
+manual Homebrew validation workflow passed.
+
+### Publication details
+
+- GitHub Release: https://github.com/dgabreuu/supa.cc/releases/tag/v0.6.0
+- PyPI package: https://pypi.org/project/supa.cc/0.6.0/
+- Release tag: `v0.6.0` (`adf07a9cf342a6012b82be5dd2063142c917025e`)
+- Verified release workflow: https://github.com/dgabreuu/supa.cc/actions/runs/30163055196
+- Linux/Windows `pipx` verification: completed by the verified release workflow
+- Source archive SHA-256: `82d59f4702e74bc6636911f4dc0b8be8c9974eb5d21115cec5d47b4dfca7e939`
+- Homebrew promotion commit/tap revision: `0df01f9bb25123e3533039dd3d886d5e402ac968` (PR #26)
+- Homebrew validation workflow: https://github.com/dgabreuu/supa.cc/actions/runs/30163321279
+
 ## 0.6.0 candidate checklist
 
 `v0.6.0` is the minor release for account-scoped Supabase CLI execution and its
 portable coding-agent guidance. The package and bootstrap candidate metadata use
-`0.6.0`, while the formula and its assertions remain on the verified `v0.5.7`
-URL and SHA-256 until publication provides the immutable source archive.
+`0.6.0`. The formula and its assertions now use the measured `v0.6.0` source
+archive checksum recorded above.
 
 ## 1. Validate the 0.6.0 candidate
 
